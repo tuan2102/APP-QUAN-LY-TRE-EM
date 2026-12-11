@@ -1,4 +1,4 @@
-package com.example.quanlytreem
+package com.example.quanlytreem.nativebridge
 
 import android.content.BroadcastReceiver
 import android.content.Context

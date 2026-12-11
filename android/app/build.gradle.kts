@@ -4,14 +4,23 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Firebase chỉ bật khi đã có google-services.json (tải từ Firebase Console, đặt cạnh file này).
+// Chưa có file thì app vẫn build được và màn Đăng nhập hiện hướng dẫn "Chưa kết nối Firebase".
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.example.quanlytreem"
-    compileSdk = flutter.compileSdkVersion
+    // permission_handler_android yêu cầu biên dịch với Android SDK 37 trở lên (tương thích ngược)
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // flutter_local_notifications dùng java.time trên Android cũ -> cần desugaring
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
@@ -47,4 +56,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

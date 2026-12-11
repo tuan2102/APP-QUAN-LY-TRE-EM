@@ -41,6 +41,11 @@ dependencies:
   device_info_plus: ^13.3.0
   workmanager: ^0.10.10
   intl: ^0.20.3
+  quanlytreem_native:
+    path: packages/quanlytreem_native
+  flutter_local_notifications: ^23.0.4
+  camera: ^0.12.2
+  google_mlkit_face_detection: ^1.0.3
 
 dev_dependencies:
   flutter_test:
@@ -52,6 +57,24 @@ dev_dependencies:
   freezed: ^4.0.3
   json_serializable: ^6.15.2
   drift_dev: ^2.36.0
+  # Sinh icon app: dart run flutter_launcher_icons
+  flutter_launcher_icons: ^0.14.4
+  shared_preferences_platform_interface: ^2.4.2
+
+# Icon app: khiên trắng + bé màu cam trên nền xanh (màu theme Phụ huynh/Trẻ em).
+# Ảnh gốc 1024x1024 nằm trong assets/icon/ (không cần khai báo trong flutter.assets).
+flutter_launcher_icons:
+  image_path: "assets/icon/app_icon.png"
+  android: true
+  min_sdk_android: 26
+  adaptive_icon_background: "assets/icon/app_icon_background.png"
+  adaptive_icon_foreground: "assets/icon/app_icon_foreground.png"
+  # Ảnh foreground đã chừa sẵn vùng an toàn (66/108) -> không thu nhỏ thêm
+  adaptive_icon_foreground_inset: 0
+  # Android 13+: icon theo màu hình nền (Themed icons)
+  adaptive_icon_monochrome: "assets/icon/app_icon_monochrome.png"
+  ios: true
+  remove_alpha_ios: true
 
 flutter:
   uses-material-design: true

@@ -58,25 +58,8 @@
             </intent-filter>
         </activity>
 
-        <!-- Dịch vụ bảo vệ trên máy trẻ -->
-        <service
-            android:name=".ProtectionService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="parental_control" />
-        </service>
-
-        <!-- Khởi động máy / cập nhật app -> chạy lại dịch vụ bảo vệ -->
-        <receiver
-            android:name=".BootReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-            </intent-filter>
-        </receiver>
+        <!-- Dịch vụ bảo vệ (ProtectionService) và BootReceiver được khai báo trong
+             packages/quanlytreem_native/android/src/main/AndroidManifest.xml, tự gộp vào đây khi build -->
 
         <meta-data
             android:name="flutterEmbedding"

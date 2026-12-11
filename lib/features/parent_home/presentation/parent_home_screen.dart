@@ -29,6 +29,11 @@ class ParentHomeScreen extends ConsumerWidget {
         title: const Text('Quản lý trẻ em'),
         actions: [
           IconButton(
+            tooltip: 'Hồ sơ của tôi',
+            onPressed: () => context.push(AppRoutes.profile),
+            icon: const Icon(Icons.account_circle_outlined),
+          ),
+          IconButton(
             tooltip: 'Đổi chế độ (tạm thời)',
             onPressed: () => ref.read(appModeControllerProvider.notifier).reset(),
             icon: const Icon(Icons.swap_horiz_rounded),
@@ -125,6 +130,12 @@ class ParentHomeScreen extends ConsumerWidget {
                             icon: const Icon(Icons.add_rounded),
                             label: const Text('Thêm hồ sơ'),
                           ),
+                          const SizedBox(height: 8),
+                          TextButton.icon(
+                            onPressed: () => context.push(AppRoutes.joinFamily),
+                            icon: const Icon(Icons.group_add_outlined),
+                            label: const Text('Tôi có mã mời của phụ huynh khác'),
+                          ),
                         ],
                       ),
                     ),
@@ -153,6 +164,7 @@ class ParentHomeScreen extends ConsumerWidget {
                     for (final child in children) ...[
                       _ChildCard(
                         child: child,
+                        role: child.roleOf(user?.uid),
                         onTap: () => context.push(AppRoutes.childDetailPath(child.id)),
                       ),
                       const SizedBox(height: 12),
@@ -198,9 +210,10 @@ class ParentHomeScreen extends ConsumerWidget {
 }
 
 class _ChildCard extends StatelessWidget {
-  const _ChildCard({required this.child, required this.onTap});
+  const _ChildCard({required this.child, required this.role, required this.onTap});
 
   final ChildProfile child;
+  final ParentRole? role;
   final VoidCallback onTap;
 
   @override
@@ -231,6 +244,11 @@ class _ChildCard extends StatelessWidget {
                       '${childAgeText(child.birthDate)} · ${child.gender.label}',
                       style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
                     ),
+                    if (role != null && role != ParentRole.owner)
+                      Text(
+                        'Cùng quản lý · ${role!.label}',
+                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.primary),
+                      ),
                   ],
                 ),
               ),

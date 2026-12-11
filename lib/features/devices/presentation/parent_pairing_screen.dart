@@ -33,9 +33,13 @@ class _ParentPairingScreenState extends ConsumerState<ParentPairingScreen> {
   Timer? _countdownTimer;
   StreamSubscription<PairingCodeStatus>? _watchSub;
 
+  // Riverpod 3 không cho dùng `ref` trong dispose() -> giữ sẵn repository để xóa mã khi thoát
+  late final DeviceRepository _deviceRepository;
+
   @override
   void initState() {
     super.initState();
+    _deviceRepository = ref.read(deviceRepositoryProvider);
     _createCode();
   }
 
@@ -45,7 +49,7 @@ class _ParentPairingScreenState extends ConsumerState<ParentPairingScreen> {
     _watchSub?.cancel();
     final code = _activeCode;
     if (code != null) {
-      unawaited(ref.read(deviceRepositoryProvider).deletePairingCode(code));
+      unawaited(_deviceRepository.deletePairingCode(code));
     }
     super.dispose();
   }

@@ -6,8 +6,13 @@ import '../../../core/errors/app_error.dart';
 import '../../../core/router/app_routes.dart';
 import '../../../shared/widgets/error_card.dart';
 import '../../../shared/widgets/profile_avatar.dart';
+import '../../alerts/data/alerts_repository.dart';
+import '../../apps/data/managed_apps_repository.dart';
+import '../../apps/domain/managed_app.dart';
+import '../../auth/presentation/auth_providers.dart';
 import '../../children/data/child_repository.dart';
 import '../../children/domain/child_profile.dart';
+import '../../rules/data/extra_time_repository.dart';
 import '../data/device_repository.dart';
 import '../domain/pairing_code.dart';
 
@@ -23,6 +28,9 @@ class ChildDetailScreen extends ConsumerWidget {
     final scheme = theme.colorScheme;
     final childAsync = ref.watch(childDetailProvider(childId));
     final devicesAsync = ref.watch(childDevicesProvider(childId));
+    final me = ref.watch(currentParentUserProvider)?.uid;
+    final role = childAsync.value?.roleOf(me);
+    final canEdit = childAsync.value?.canEditRules(me) ?? false;
 
     ref.listen(childDetailProvider(childId), (_, next) {
       if (next.hasValue && next.value == null && context.mounted) {
@@ -34,7 +42,7 @@ class ChildDetailScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(childAsync.value?.name ?? 'Hồ sơ trẻ'),
         actions: [
-          if (childAsync.value != null)
+          if (childAsync.value != null && canEdit)
             IconButton(
               tooltip: 'Sửa hồ sơ',
               onPressed: () => context.push(AppRoutes.childEditPath(childId)),
@@ -87,6 +95,21 @@ class ChildDetailScreen extends ConsumerWidget {
                                 color: scheme.onSurfaceVariant,
                               ),
                             ),
+                            if (role != null) ...[
+                              const SizedBox(height: 6),
+                              Chip(
+                                visualDensity: VisualDensity.compact,
+                                avatar: Icon(
+                                  switch (role) {
+                                    ParentRole.owner => Icons.star_rounded,
+                                    ParentRole.editor => Icons.edit_note_rounded,
+                                    ParentRole.viewer => Icons.visibility_outlined,
+                                  },
+                                  size: 16,
+                                ),
+                                label: Text('Bạn: ${role.label}'),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -100,19 +123,7 @@ class ChildDetailScreen extends ConsumerWidget {
                 style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
-              Card(
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: scheme.primaryContainer,
-                    foregroundColor: scheme.onPrimaryContainer,
-                    child: const Icon(Icons.insights_rounded),
-                  ),
-                  title: const Text('Thống kê sử dụng'),
-                  subtitle: const Text('Thời gian dùng máy mỗi ngày, ứng dụng dùng nhiều nhất'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => context.push(AppRoutes.childStatsPath(childId)),
-                ),
-              ),
+              _ManageTiles(childId: childId),
               const SizedBox(height: 20),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -121,11 +132,12 @@ class ChildDetailScreen extends ConsumerWidget {
                     'Thiết bị của con',
                     style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
                   ),
-                  TextButton.icon(
-                    onPressed: () => context.push(AppRoutes.parentPairingPath(childId)),
-                    icon: const Icon(Icons.qr_code_2_rounded),
-                    label: const Text('Liên kết máy mới'),
-                  ),
+                  if (canEdit)
+                    TextButton.icon(
+                      onPressed: () => context.push(AppRoutes.parentPairingPath(childId)),
+                      icon: const Icon(Icons.qr_code_2_rounded),
+                      label: const Text('Liên kết máy mới'),
+                    ),
                 ],
               ),
               const SizedBox(height: 8),
@@ -159,12 +171,14 @@ class ChildDetailScreen extends ConsumerWidget {
                               ),
                               textAlign: TextAlign.center,
                             ),
-                            const SizedBox(height: 16),
-                            FilledButton.icon(
-                              onPressed: () => context.push(AppRoutes.parentPairingPath(childId)),
-                              icon: const Icon(Icons.qr_code_2_rounded),
-                              label: const Text('Liên kết máy mới'),
-                            ),
+                            if (canEdit) ...[
+                              const SizedBox(height: 16),
+                              FilledButton.icon(
+                                onPressed: () => context.push(AppRoutes.parentPairingPath(childId)),
+                                icon: const Icon(Icons.qr_code_2_rounded),
+                                label: const Text('Liên kết máy mới'),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -175,6 +189,7 @@ class ChildDetailScreen extends ConsumerWidget {
                       for (final device in devices) ...[
                         _DeviceCard(
                           device: device,
+                          canEdit: canEdit,
                           onRename: () => _renameDevice(context, ref, device),
                           onUnlink: () => _unlinkDevice(context, ref, device),
                         ),
@@ -295,11 +310,13 @@ class ChildDetailScreen extends ConsumerWidget {
 class _DeviceCard extends StatelessWidget {
   const _DeviceCard({
     required this.device,
+    required this.canEdit,
     required this.onRename,
     required this.onUnlink,
   });
 
   final ChildDevice device;
+  final bool canEdit;
   final VoidCallback onRename;
   final VoidCallback onUnlink;
 
@@ -359,7 +376,8 @@ class _DeviceCard extends StatelessWidget {
                 ],
               ),
             ),
-            PopupMenuButton<String>(
+            if (canEdit)
+              PopupMenuButton<String>(
               onSelected: (value) {
                 if (value == 'rename') onRename();
                 if (value == 'unlink') onUnlink();
@@ -371,6 +389,72 @@ class _DeviceCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Các mục quản lý của 1 hồ sơ trẻ, kèm số đếm việc cần làm (yêu cầu chờ, cảnh báo mới, app chờ duyệt).
+class _ManageTiles extends ConsumerWidget {
+  const _ManageTiles({required this.childId});
+
+  final String childId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final today = formatIsoDate(DateTime.now());
+    final pendingRequests =
+        ref.watch(pendingRequestsProvider(childId)).value?.where((r) => r.date == today).length ?? 0;
+    final unreadAlerts = ref.watch(unreadAlertsProvider(childId)).value?.length ?? 0;
+    final pendingApps = ref
+            .watch(managedAppsProvider(childId))
+            .value
+            ?.where((a) => a.status == AppStatus.pending && !a.uninstalled)
+            .length ??
+        0;
+
+    Widget tile(IconData icon, String title, String subtitle, String path, {int badge = 0}) {
+      final scheme = Theme.of(context).colorScheme;
+      return ListTile(
+        leading: CircleAvatar(
+          backgroundColor: scheme.primaryContainer,
+          foregroundColor: scheme.onPrimaryContainer,
+          child: Icon(icon),
+        ),
+        title: Text(title),
+        subtitle: Text(subtitle),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (badge > 0) Badge(label: Text('$badge'), backgroundColor: scheme.error),
+            const Icon(Icons.chevron_right_rounded),
+          ],
+        ),
+        onTap: () => context.push(path),
+      );
+    }
+
+    return Card(
+      child: Column(
+        children: [
+          tile(Icons.insights_rounded, 'Thống kê sử dụng', 'Thời gian dùng, app dùng nhiều, lịch sử mở app',
+              AppRoutes.childStatsPath(childId)),
+          const Divider(height: 1),
+          tile(Icons.hourglass_bottom_rounded, 'Giới hạn & lịch', 'Giới hạn mỗi ngày, giờ ngủ/học, nghỉ giải lao',
+              AppRoutes.childRulesPath(childId)),
+          const Divider(height: 1),
+          tile(Icons.apps_rounded, 'Ứng dụng', 'Chặn app, luôn được phép, giới hạn từng app',
+              AppRoutes.childAppsPath(childId), badge: pendingApps),
+          const Divider(height: 1),
+          tile(Icons.more_time_rounded, 'Xin thêm thời gian', 'Đồng ý / từ chối yêu cầu của con',
+              AppRoutes.childRequestsPath(childId), badge: pendingRequests),
+          const Divider(height: 1),
+          tile(Icons.notifications_active_rounded, 'Cảnh báo', 'Cố mở app bị chặn, app mới cài',
+              AppRoutes.childAlertsPath(childId), badge: unreadAlerts),
+          const Divider(height: 1),
+          tile(Icons.diversity_3_rounded, 'Phụ huynh', 'Mời bố/mẹ/ông bà cùng quản lý, phân quyền',
+              AppRoutes.childParentsPath(childId)),
+        ],
       ),
     );
   }

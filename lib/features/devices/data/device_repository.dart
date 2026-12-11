@@ -35,12 +35,14 @@ abstract interface class DeviceRepository {
 
 class FirestoreDeviceRepository implements DeviceRepository {
   FirestoreDeviceRepository({
-    required this._firestore,
+    required FirebaseFirestore Function() firestore,
     required this._authRepository,
     required this._firebaseReady,
-  });
+  }) : _firestoreOf = firestore;
 
-  final FirebaseFirestore _firestore;
+  // Lấy Firestore khi cần, để app không lỗi lúc chưa cấu hình Firebase
+  final FirebaseFirestore Function() _firestoreOf;
+  late final FirebaseFirestore _firestore = _firestoreOf();
   final AuthRepository _authRepository;
   final bool _firebaseReady;
 
@@ -195,7 +197,7 @@ class FirestoreDeviceRepository implements DeviceRepository {
 
 @Riverpod(keepAlive: true)
 DeviceRepository deviceRepository(Ref ref) => FirestoreDeviceRepository(
-  firestore: ref.watch(firestoreProvider),
+  firestore: () => ref.read(firestoreProvider),
   authRepository: ref.watch(authRepositoryProvider),
   firebaseReady: ref.watch(firebaseReadyProvider),
 );

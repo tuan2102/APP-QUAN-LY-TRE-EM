@@ -10,13 +10,25 @@ abstract final class AppRoutes {
   static const forgotPassword = '/parent/forgot-password';
   static const childAdd = '/parent/children/add';
 
+  /// Bước 8: hồ sơ cá nhân phụ huynh, nhập mã mời.
+  static const profile = '/parent/profile';
+  static const joinFamily = '/parent/join';
+
   static String childDetailPath(String childId) => '/parent/children/$childId';
   static String childEditPath(String childId) => '/parent/children/$childId/edit';
   static String parentPairingPath(String childId) => '/parent/children/$childId/pair';
   static String childStatsPath(String childId) => '/parent/children/$childId/stats';
+  static String childRulesPath(String childId) => '/parent/children/$childId/rules';
+  static String childAppsPath(String childId) => '/parent/children/$childId/apps';
+  static String childRequestsPath(String childId) => '/parent/children/$childId/requests';
+  static String childAlertsPath(String childId) => '/parent/children/$childId/alerts';
+  static String childParentsPath(String childId) => '/parent/children/$childId/parents';
 
   static const childHome = '/child';
   static const childPair = '/child/pair';
+  static const childSetup = '/child/setup';
+  static const childEyeRest = '/child/eye-rest';
+  static const childEyeGuard = '/child/eye-guard';
 
   static const authRoutes = {login, register, forgotPassword};
 }

@@ -23,6 +23,26 @@ enum Gender {
   }
 }
 
+/// Quyền của một phụ huynh với hồ sơ trẻ (Bước 8).
+enum ParentRole {
+  /// Phụ huynh chính (người tạo hồ sơ): toàn quyền, mời/xóa phụ huynh khác.
+  owner('owner', 'Phụ huynh chính'),
+
+  /// Được sửa luật: đặt giới hạn, duyệt yêu cầu, chặn app.
+  editor('editor', 'Được sửa luật'),
+
+  /// Chỉ xem: xem thống kê, cảnh báo; không thay đổi gì.
+  viewer('viewer', 'Chỉ xem');
+
+  const ParentRole(this.key, this.label);
+
+  final String key;
+  final String label;
+
+  static ParentRole fromKey(String? key) =>
+      values.firstWhere((r) => r.key == key, orElse: () => ParentRole.viewer);
+}
+
 /// Hồ sơ trẻ - document `children/{id}` trên Firestore.
 @freezed
 sealed class ChildProfile with _$ChildProfile {
@@ -37,9 +57,27 @@ sealed class ChildProfile with _$ChildProfile {
     String? photoPath,
     required String ownerId,
     @Default(<String>[]) List<String> parentIds,
+
+    /// Vai trò của phụ huynh phụ `{uid: editor | viewer}`.
+    @Default(<String, String>{}) Map<String, String> parentRoles,
+
+    /// Tên hiển thị của các phụ huynh `{uid: tên}`.
+    @Default(<String, String>{}) Map<String, String> parentNames,
   }) = _ChildProfile;
 
   bool isOwnedBy(String? uid) => uid != null && uid == ownerId;
+
+  ParentRole? roleOf(String? uid) {
+    if (uid == null || !parentIds.contains(uid)) return null;
+    if (uid == ownerId) return ParentRole.owner;
+    return ParentRole.fromKey(parentRoles[uid]);
+  }
+
+  /// Được sửa luật, duyệt yêu cầu xin thêm giờ, chặn app.
+  bool canEditRules(String? uid) {
+    final role = roleOf(uid);
+    return role == ParentRole.owner || role == ParentRole.editor;
+  }
 }
 
 /// Thông tin người dùng nhập ở màn hình Thêm/Sửa hồ sơ.

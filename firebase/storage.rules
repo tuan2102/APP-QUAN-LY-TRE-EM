@@ -4,11 +4,15 @@ rules_version = '2';
 //  Cloud Storage Security Rules - Ứng dụng "Quản lý trẻ em"
 //
 //  Ảnh của trẻ:      children/{childId}/avatar_<thời gian>.jpg
-//  Ảnh phụ huynh:    users/{uid}/avatar_<thời gian>.jpg   (dùng ở Bước 8)
+//  Ảnh phụ huynh:    users/{uid}/avatar_<thời gian>.jpg   (Bước 8 - hồ sơ cá nhân)
 //
 //  Quyền với ảnh của trẻ được kiểm tra CHÉO sang Firestore:
-//  chỉ phụ huynh nằm trong children/{childId}.parentIds mới được xem/tải lên/xóa.
+//   - Mọi phụ huynh trong children/{childId}.parentIds được XEM ảnh.
+//   - Chỉ phụ huynh chính hoặc "Được sửa luật" được tải lên / xóa ảnh.
 //  (Lần đầu publish, Console sẽ hỏi cấp quyền cho Storage đọc Firestore -> chọn Allow.)
+//
+//  Bước 12: ảnh camera trước KHÔNG BAO GIỜ được tải lên (xử lý ngay trên máy),
+//  nên không có đường dẫn nào cho ảnh khuôn mặt.
 // =============================================================================
 service firebase.storage {
   match /b/{bucket}/o {
@@ -17,14 +21,25 @@ service firebase.storage {
       return request.auth != null;
     }
 
-    // Tài khoản phụ huynh (máy trẻ đăng nhập ẩn danh từ Bước 4 -> không có ảnh đại diện riêng)
+    // Tài khoản phụ huynh (máy trẻ đăng nhập ẩn danh -> không có ảnh đại diện riêng)
     function isParentAccount() {
       return isSignedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
 
+    function childData(childId) {
+      return firestore.get(/databases/(default)/documents/children/$(childId)).data;
+    }
+
     function isParentOf(childId) {
+      return isSignedIn() && request.auth.uid in childData(childId).parentIds;
+    }
+
+    function canEdit(childId) {
+      let child = childData(childId);
       return isSignedIn()
-        && request.auth.uid in firestore.get(/databases/(default)/documents/children/$(childId)).data.parentIds;
+        && request.auth.uid in child.parentIds
+        && (child.ownerId == request.auth.uid
+            || child.get('parentRoles', {}).get(request.auth.uid, '') == 'editor');
     }
 
     // Chỉ nhận file ảnh, tối đa 2 MB (app đã nén ảnh còn khoảng 50-150 KB)
@@ -35,8 +50,8 @@ service firebase.storage {
 
     match /children/{childId}/{fileName} {
       allow read: if isParentOf(childId);
-      allow create, update: if isParentOf(childId) && isValidImage();
-      allow delete: if isParentOf(childId);
+      allow create, update: if canEdit(childId) && isValidImage();
+      allow delete: if canEdit(childId);
     }
 
     match /users/{uid}/{fileName} {

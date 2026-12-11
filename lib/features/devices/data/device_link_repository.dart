@@ -30,18 +30,24 @@ abstract interface class DeviceLinkRepository {
 
   Stream<bool> observeLinkActive(LinkedChild link);
 
+  /// Hỏi server 1 lần (dùng trong tác vụ nền): `true` còn liên kết, `false` bố mẹ đã gỡ,
+  /// `null` chưa biết (mất mạng, lỗi).
+  Future<bool?> checkLinkActive(LinkedChild link);
+
   Future<void> clearLocalLink();
 }
 
 class FirestoreDeviceLinkRepository implements DeviceLinkRepository {
   FirestoreDeviceLinkRepository({
-    required this._firestore,
+    required FirebaseFirestore Function() firestore,
     required this._authRepository,
     required this._prefs,
     required this._firebaseReady,
-  });
+  }) : _firestoreOf = firestore;
 
-  final FirebaseFirestore _firestore;
+  // Lấy Firestore khi cần, để app không lỗi lúc chưa cấu hình Firebase
+  final FirebaseFirestore Function() _firestoreOf;
+  late final FirebaseFirestore _firestore = _firestoreOf();
   final AuthRepository _authRepository;
   final SharedPreferencesWithCache _prefs;
   final bool _firebaseReady;
@@ -173,7 +179,7 @@ class FirestoreDeviceLinkRepository implements DeviceLinkRepository {
     return _deviceRef(link.childId, link.deviceId)
         .snapshots(includeMetadataChanges: true)
         .transform(
-          StreamTransformer.fromHandlers(
+          StreamTransformer<DocumentSnapshot<Map<String, dynamic>>, bool>.fromHandlers(
             handleData: (snapshot, sink) {
               if (snapshot.exists || !snapshot.metadata.isFromCache) {
                 sink.add(snapshot.exists);
@@ -185,6 +191,20 @@ class FirestoreDeviceLinkRepository implements DeviceLinkRepository {
           ),
         )
         .distinct();
+  }
+
+  @override
+  Future<bool?> checkLinkActive(LinkedChild link) async {
+    if (!_firebaseReady) return null;
+    try {
+      final snapshot = await _deviceRef(link.childId, link.deviceId)
+          .get(const GetOptions(source: Source.server))
+          .timeout(const Duration(seconds: 15));
+      return snapshot.exists;
+    } catch (e) {
+      debugPrint('Không kiểm tra được trạng thái liên kết: $e');
+      return null;
+    }
   }
 
   @override
@@ -250,7 +270,7 @@ class _DeviceMeta {
 
 @Riverpod(keepAlive: true)
 DeviceLinkRepository deviceLinkRepository(Ref ref) => FirestoreDeviceLinkRepository(
-  firestore: ref.watch(firestoreProvider),
+  firestore: () => ref.read(firestoreProvider),
   authRepository: ref.watch(authRepositoryProvider),
   prefs: ref.watch(sharedPreferencesProvider),
   firebaseReady: ref.watch(firebaseReadyProvider),

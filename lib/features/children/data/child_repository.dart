@@ -43,14 +43,18 @@ abstract interface class ChildRepository {
 
 class FirestoreChildRepository implements ChildRepository {
   FirestoreChildRepository({
-    required this._firestore,
-    required this._storage,
+    required FirebaseFirestore Function() firestore,
+    required FirebaseStorage Function() storage,
     required this._authRepository,
     required this._firebaseReady,
-  });
+  }) : _firestoreOf = firestore,
+       _storageOf = storage;
 
-  final FirebaseFirestore _firestore;
-  final FirebaseStorage _storage;
+  // Lấy Firestore/Storage khi cần, để app không lỗi lúc chưa cấu hình Firebase
+  final FirebaseFirestore Function() _firestoreOf;
+  final FirebaseStorage Function() _storageOf;
+  late final FirebaseFirestore _firestore = _firestoreOf();
+  late final FirebaseStorage _storage = _storageOf();
   final AuthRepository _authRepository;
   final bool _firebaseReady;
 
@@ -76,10 +80,10 @@ class FirestoreChildRepository implements ChildRepository {
   Stream<List<ChildProfile>> observeChildren() {
     if (!_firebaseReady) return Stream.value(const []);
     return _authRepository.watchAuthState().asyncExpand((user) {
-      final uid = user?.uid;
-      if (uid == null || user.isAnonymous) {
+      if (user == null || user.isAnonymous) {
         return Stream.value(const <ChildProfile>[]);
       }
+      final uid = user.uid;
       return _childrenCol
           .where(ChildFields.parentIds, arrayContains: uid)
           .snapshots()
@@ -162,6 +166,10 @@ class FirestoreChildRepository implements ChildRepository {
           ...removePhotoData,
           ChildFields.ownerId: uid,
           ChildFields.parentIds: [uid],
+          ChildFields.parentRoles: <String, String>{},
+          ChildFields.parentNames: {
+            uid: _authRepository.currentUser?.displayName ?? _authRepository.currentUser?.email ?? 'Phụ huynh',
+          },
           ChildFields.createdAt: FieldValue.serverTimestamp(),
         };
         isSynced = await _awaitOrQueued(docRef.set(newData));
@@ -288,6 +296,11 @@ class FirestoreChildRepository implements ChildRepository {
 
     final rawParents = data[ChildFields.parentIds];
     final parentIds = rawParents is List ? rawParents.whereType<String>().toList() : <String>[];
+    Map<String, String> stringMap(Object? raw) => {
+      if (raw is Map)
+        for (final e in raw.entries)
+          if (e.key is String && e.value is String) e.key as String: e.value as String,
+    };
 
     return ChildProfile(
       id: doc.id,
@@ -298,14 +311,16 @@ class FirestoreChildRepository implements ChildRepository {
       photoPath: data[ChildFields.photoPath] as String?,
       ownerId: (data[ChildFields.ownerId] as String?) ?? '',
       parentIds: parentIds,
+      parentRoles: stringMap(data[ChildFields.parentRoles]),
+      parentNames: stringMap(data[ChildFields.parentNames]),
     );
   }
 }
 
 @Riverpod(keepAlive: true)
 ChildRepository childRepository(Ref ref) => FirestoreChildRepository(
-  firestore: ref.watch(firestoreProvider),
-  storage: ref.watch(firebaseStorageProvider),
+  firestore: () => ref.read(firestoreProvider),
+  storage: () => ref.read(firebaseStorageProvider),
   authRepository: ref.watch(authRepositoryProvider),
   firebaseReady: ref.watch(firebaseReadyProvider),
 );

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -31,12 +33,15 @@ abstract interface class AuthRepository {
 
 class FirebaseAuthRepository implements AuthRepository {
   FirebaseAuthRepository({
-    required this._auth,
+    required FirebaseAuth Function() auth,
     required this._userRepository,
     required this._firebaseReady,
-  });
+  }) : _authOf = auth;
 
-  final FirebaseAuth _auth;
+  // Chỉ lấy FirebaseAuth khi thật sự cần: chưa cấu hình Firebase mà lấy ngay sẽ lỗi
+  // [core/no-app] và làm treo nút Đăng nhập thay vì hiện thông báo dễ hiểu.
+  final FirebaseAuth Function() _authOf;
+  late final FirebaseAuth _auth = _authOf();
   final UserRepository _userRepository;
   final bool _firebaseReady;
 
@@ -132,9 +137,12 @@ class FirebaseAuthRepository implements AuthRepository {
     try {
       final current = _auth.currentUser;
       if (current != null && current.isAnonymous) {
-        return current.toAuthUser();
-      }
-      if (current != null) {
+        if (await _sessionStillValid(current)) return current.toAuthUser();
+        // Tài khoản ẩn danh đã bị xóa trên máy chủ (Firebase tự dọn tài khoản ẩn danh cũ,
+        // dữ liệu bị xóa...): phiên cũ không dùng được nữa -> đăng nhập ẩn danh mới.
+        debugPrint('Phiên ẩn danh cũ không còn hợp lệ, đăng nhập ẩn danh lại');
+        await _auth.signOut();
+      } else if (current != null) {
         await _auth.signOut();
       }
       final credential = await _auth.signInAnonymously();
@@ -145,11 +153,36 @@ class FirebaseAuthRepository implements AuthRepository {
     }
   }
 
+  /// Hỏi máy chủ xem tài khoản còn dùng được không. Mất mạng / quá lâu thì coi như còn,
+  /// để máy trẻ offline vẫn giữ phiên cũ.
+  Future<bool> _sessionStillValid(User user) async {
+    try {
+      await user.reload().timeout(const Duration(seconds: 10));
+      return true;
+    } on TimeoutException {
+      return true;
+    } on FirebaseException catch (e) {
+      return !isDeadSessionError(e);
+    }
+  }
+
   @override
   Future<void> signOut() async {
     if (!_firebaseReady) return;
     await _auth.signOut();
   }
+}
+
+/// Lỗi cho biết phiên đăng nhập đã hỏng hẳn (tài khoản bị xóa / vô hiệu hóa, token bị thu hồi),
+/// khác với lỗi mạng tạm thời.
+bool isDeadSessionError(FirebaseException error) {
+  const deadCodes = {'user-not-found', 'user-disabled', 'user-token-expired', 'invalid-user-token'};
+  if (deadCodes.contains(error.code)) return true;
+  final message = error.message ?? '';
+  return message.contains('INVALID_REFRESH_TOKEN') ||
+      message.contains('USER_NOT_FOUND') ||
+      message.contains('TOKEN_EXPIRED') ||
+      message.contains('USER_DISABLED');
 }
 
 extension on User {
@@ -165,7 +198,7 @@ extension on User {
 AuthRepository authRepository(Ref ref) {
   final ready = ref.watch(firebaseReadyProvider);
   return FirebaseAuthRepository(
-    auth: FirebaseAuth.instance,
+    auth: () => FirebaseAuth.instance,
     userRepository: ref.watch(userRepositoryProvider),
     firebaseReady: ready,
   );

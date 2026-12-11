@@ -1,0 +1,21 @@
+name: quanlytreem_native
+description: "Phần native Android của app Quản lý trẻ em: đọc thời gian sử dụng (UsageStatsManager) và dịch vụ bảo vệ chạy nền."
+version: 1.0.0
+publish_to: 'none'
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+# Viết dạng plugin (thay vì đăng ký kênh trong MainActivity) để kênh có mặt trong MỌI FlutterEngine,
+# kể cả engine chạy nền mà workmanager tạo ra khi app đã đóng.
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.example.quanlytreem.nativebridge
+        pluginClass: QuanlytreemNativePlugin

@@ -17,9 +17,11 @@ abstract interface class UserRepository {
 }
 
 class FirestoreUserRepository implements UserRepository {
-  FirestoreUserRepository(this._firestore);
+  FirestoreUserRepository(this._firestoreOf);
 
-  final FirebaseFirestore _firestore;
+  // Lấy Firestore khi cần, để app không lỗi lúc chưa cấu hình Firebase
+  final FirebaseFirestore Function() _firestoreOf;
+  late final FirebaseFirestore _firestore = _firestoreOf();
 
   @override
   Future<void> saveProfile({
@@ -49,4 +51,5 @@ class FirestoreUserRepository implements UserRepository {
 }
 
 @Riverpod(keepAlive: true)
-UserRepository userRepository(Ref ref) => FirestoreUserRepository(ref.watch(firestoreProvider));
+UserRepository userRepository(Ref ref) =>
+    FirestoreUserRepository(() => ref.read(firestoreProvider));

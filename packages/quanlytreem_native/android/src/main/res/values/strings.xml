@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qlte_accessibility_label">Quản lý trẻ em – Khóa ứng dụng</string>
+    <string name="qlte_accessibility_summary">Khóa ứng dụng khi hết giờ, giờ ngủ, giờ học hoặc khi bố mẹ chặn.</string>
+    <string name="qlte_accessibility_description">Dịch vụ này chỉ biết ứng dụng nào đang mở để khóa khi hết giờ dùng máy, đến giờ ngủ/giờ học hoặc ứng dụng bị bố mẹ chặn. Dịch vụ KHÔNG đọc nội dung màn hình, tin nhắn hay mật khẩu.</string>
+</resources>

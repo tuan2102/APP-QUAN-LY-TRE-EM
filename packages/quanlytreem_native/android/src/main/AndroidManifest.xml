@@ -1,0 +1,61 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Bước 9: hiện màn hình khóa lên trên ứng dụng khác -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <!-- Các quyền còn lại được khai báo trong android/app/src/main/AndroidManifest.xml của app -->
+    <application>
+        <!-- Dịch vụ bảo vệ chạy nền trên máy trẻ, có thông báo thường trực "Đang bảo vệ con bạn" -->
+        <service
+            android:name="com.example.quanlytreem.nativebridge.ProtectionService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="parental_control" />
+        </service>
+
+        <!-- Bật lại dịch vụ bảo vệ sau khi khởi động máy hoặc cập nhật app -->
+        <receiver
+            android:name="com.example.quanlytreem.nativebridge.BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Bước 9: phát hiện app đang mở để khóa (bật trong Cài đặt > Hỗ trợ tiếp cận) -->
+        <service
+            android:name="com.example.quanlytreem.nativebridge.AppGuardAccessibilityService"
+            android:exported="true"
+            android:label="@string/qlte_accessibility_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+
+        <!-- Bước 9: màn hình khóa toàn màn hình (Activity native, chạy được khi app Flutter đã đóng) -->
+        <activity
+            android:name="com.example.quanlytreem.nativebridge.LockActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:screenOrientation="unspecified"
+            android:taskAffinity="com.example.quanlytreem.lock"
+            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
+
+        <!-- Bấm thông báo nhắc nhở -> ghi việc cần làm cho Dart rồi mở app (không có giao diện) -->
+        <activity
+            android:name="com.example.quanlytreem.nativebridge.GuardActionActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    </application>
+</manifest>

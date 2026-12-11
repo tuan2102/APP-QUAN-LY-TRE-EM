@@ -1,4 +1,4 @@
-package com.example.quanlytreem
+package com.example.quanlytreem.nativebridge
 
 import android.Manifest
 import android.app.AppOpsManager
@@ -97,13 +97,15 @@ object UsageStatsHelper {
 
         val usageStatsManager = context.getSystemService(UsageStatsManager::class.java) ?: return emptyList()
         val pm = context.packageManager
-        val ignored = ignoredPackages(context, pm)
+        val ignored = ignoredPackagesFor(context)
 
         val events = usageStatsManager.queryEvents(startMs - LOOKBACK_MILLIS, endMs)
             ?: return emptyList()
 
         val totals = HashMap<String, Long>()
         var currentPkg: String? = null
+        // Màn hình (activity) đang hiện của app đó: 1 app có thể chuyển qua nhiều màn hình
+        var currentClass: String? = null
         var currentStart = 0L
 
         fun closeCurrent(at: Long) {
@@ -114,10 +116,10 @@ object UsageStatsHelper {
                 totals[pkg] = (totals[pkg] ?: 0L) + (end - start)
             }
             currentPkg = null
+            currentClass = null
         }
 
         val event = UsageEvents.Event()
-        val activityStopped = if (Build.VERSION.SDK_INT >= 29) UsageEvents.Event.ACTIVITY_STOPPED else -1
         val screenOff = if (Build.VERSION.SDK_INT >= 28) UsageEvents.Event.SCREEN_NON_INTERACTIVE else -1
         val keyguardShown = if (Build.VERSION.SDK_INT >= 28) UsageEvents.Event.KEYGUARD_SHOWN else -1
         val deviceShutdown = if (Build.VERSION.SDK_INT >= 29) UsageEvents.Event.DEVICE_SHUTDOWN else -1
@@ -133,9 +135,13 @@ object UsageStatsHelper {
                         currentPkg = pkg
                         currentStart = event.timeStamp
                     }
+                    currentClass = event.className
                 }
-                UsageEvents.Event.ACTIVITY_PAUSED, activityStopped -> {
-                    if (event.packageName == currentPkg) {
+                // Chỉ dừng đếm khi chính màn hình đang hiện bị tạm dừng. Không dùng ACTIVITY_STOPPED:
+                // màn hình cũ của cùng app (vd. Chrome chuyển sang màn chào) dừng SAU KHI màn mới đã
+                // hiện, nếu tính sẽ cắt mất thời gian đang dùng.
+                UsageEvents.Event.ACTIVITY_PAUSED -> {
+                    if (event.packageName == currentPkg && event.className == currentClass) {
                         closeCurrent(event.timeStamp)
                     }
                 }
@@ -158,7 +164,38 @@ object UsageStatsHelper {
             }
     }
 
-    private fun ignoredPackages(context: Context, pm: PackageManager): Set<String> = buildSet {
+    /**
+     * App đang hiện trên màn hình theo UsageStats (null nếu không rõ hoặc chưa có quyền).
+     * Dùng khi dịch vụ khóa vừa khởi động lại (cập nhật app, khởi động máy): app đang mở sẵn
+     * chưa phát sự kiện đổi cửa sổ nên dịch vụ chưa biết để kiểm tra.
+     */
+    fun currentForegroundPackage(context: Context, lookbackMs: Long = 60 * 60_000L): String? {
+        if (!hasUsagePermission(context)) return null
+        val usm = context.getSystemService(UsageStatsManager::class.java) ?: return null
+        val now = System.currentTimeMillis()
+        val events = usm.queryEvents(now - lookbackMs, now) ?: return null
+        val event = UsageEvents.Event()
+        var pkg: String? = null
+        var cls: String? = null
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            when (event.eventType) {
+                UsageEvents.Event.ACTIVITY_RESUMED -> {
+                    pkg = event.packageName
+                    cls = event.className
+                }
+                UsageEvents.Event.ACTIVITY_PAUSED -> if (event.packageName == pkg && event.className == cls) {
+                    pkg = null
+                    cls = null
+                }
+            }
+        }
+        return pkg
+    }
+
+    /** Không tính giờ dùng: chính app này, màn hình chính (launcher), giao diện hệ thống. */
+    fun ignoredPackagesFor(context: Context): Set<String> = buildSet {
+        val pm = context.packageManager
         add(context.packageName)
         add("android")
         add("com.android.systemui")
@@ -186,10 +223,11 @@ object UsageStatsHelper {
                 @Suppress("DEPRECATION")
                 pm.getApplicationInfo(packageName, 0)
             }
+            val label = info.loadLabel(pm).toString()
             AppUsageStat(
                 packageName = packageName,
-                appName = info.loadLabel(pm).toString(),
-                category = categoryOf(info),
+                appName = label,
+                category = AppCategorizer.categorize(info, label),
                 totalTimeMs = 0L,
             )
         } catch (_: PackageManager.NameNotFoundException) {
@@ -199,22 +237,6 @@ object UsageStatsHelper {
                 category = "other",
                 totalTimeMs = 0L,
             )
-        }
-    }
-
-    private fun categoryOf(info: ApplicationInfo): String {
-        @Suppress("DEPRECATION")
-        val isGame = (info.flags and ApplicationInfo.FLAG_IS_GAME) != 0
-        return when {
-            info.category == ApplicationInfo.CATEGORY_GAME || isGame -> "game"
-            info.category == ApplicationInfo.CATEGORY_VIDEO -> "video"
-            info.category == ApplicationInfo.CATEGORY_AUDIO -> "audio"
-            info.category == ApplicationInfo.CATEGORY_SOCIAL -> "social"
-            info.category == ApplicationInfo.CATEGORY_IMAGE -> "image"
-            info.category == ApplicationInfo.CATEGORY_NEWS -> "news"
-            info.category == ApplicationInfo.CATEGORY_MAPS -> "maps"
-            info.category == ApplicationInfo.CATEGORY_PRODUCTIVITY -> "productivity"
-            else -> "other"
         }
     }
 }

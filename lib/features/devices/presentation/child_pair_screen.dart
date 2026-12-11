@@ -5,6 +5,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../../core/errors/app_error.dart';
+import '../../../core/router/app_routes.dart';
 import '../../../shared/widgets/error_card.dart';
 import '../data/device_link_repository.dart';
 import '../domain/pairing_code.dart';
@@ -166,7 +167,8 @@ class _ChildPairScreenState extends ConsumerState<ChildPairScreen> {
           ],
         ),
       );
-      if (mounted) context.pop();
+      // Liên kết xong -> hướng dẫn bật quyền cho chế độ bảo vệ (Bước 5)
+      if (mounted) context.pushReplacement(AppRoutes.childSetup);
     } on DataFailure catch (e) {
       if (!mounted) return;
       final message = switch (e.type) {
@@ -181,6 +183,7 @@ class _ChildPairScreenState extends ConsumerState<ChildPairScreen> {
   void _reject(String code, String? message) {
     _lastRejectedCode = code;
     _lastRejectedAt = DateTime.now();
+    if (!mounted) return;
     setState(() {
       _isBusy = false;
       _errorMessage = message;
