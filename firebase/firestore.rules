@@ -1,0 +1,243 @@
+rules_version = '2';
+
+// =============================================================================
+//  Firestore Security Rules - Ứng dụng "Quản lý trẻ em"
+//
+//  Nguyên tắc:
+//   - Phụ huynh đăng nhập bằng Email/Mật khẩu. CHỈ phụ huynh có uid nằm trong
+//     children/{childId}.parentIds mới được đọc/ghi hồ sơ của trẻ đó và dữ liệu bên dưới.
+//   - Máy của trẻ đăng nhập ẨN DANH (Anonymous). Mỗi máy có 1 uid riêng,
+//     và uid đó chính là mã thiết bị: children/{childId}/devices/{uid}.
+//   - Máy trẻ chỉ được tạo bản ghi thiết bị của CHÍNH MÌNH, và chỉ khi có
+//     mã liên kết hợp lệ (đúng hồ sơ, chưa dùng, còn trong 10 phút).
+//
+//  Đường dẫn nào KHÔNG được khai báo bên dưới đều bị TỪ CHỐI (mặc định của Firestore).
+//  Các bước sau sẽ mở thêm quyền:
+//    - Bước 7: máy trẻ đọc luật, gửi yêu cầu xin thêm giờ
+//    - Bước 8: phụ huynh phụ (Chỉ xem / Được sửa luật) + mã mời
+// =============================================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------------------------------------------------------- Hàm dùng chung
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Tài khoản phụ huynh = đã đăng nhập và KHÔNG phải đăng nhập ẩn danh (máy của trẻ)
+    function isParentAccount() {
+      return isSignedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    // Đọc hồ sơ trẻ để kiểm tra quyền (mỗi lần gọi tính 1 lượt đọc)
+    function childData(childId) {
+      return get(/databases/$(database)/documents/children/$(childId)).data;
+    }
+
+    function isParentOf(childId) {
+      return isSignedIn() && request.auth.uid in childData(childId).parentIds;
+    }
+
+    // Máy của trẻ đã liên kết = có bản ghi children/{childId}/devices/{uid của máy}
+    function isDeviceOf(childId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/children/$(childId)/devices/$(request.auth.uid));
+    }
+
+    function isDateString(value) {
+      return value is string && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    // Các trường được phép có trong hồ sơ trẻ
+    function childFields() {
+      return ['name', 'birthDate', 'gender', 'photoUrl', 'photoPath',
+              'ownerId', 'parentIds', 'createdAt', 'updatedAt'];
+    }
+
+    // Kiểm tra nội dung hồ sơ trẻ hợp lệ (chặn ghi dữ liệu rác / sai kiểu)
+    function isValidChild(data) {
+      return data.name is string
+        && data.name.size() >= 1 && data.name.size() <= 30
+        && data.birthDate is string
+        && data.birthDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.gender in ['male', 'female', 'other']
+        && (data.get('photoUrl', null) == null || data.photoUrl is string)
+        && (data.get('photoPath', null) == null || data.photoPath is string);
+    }
+
+    // ---------------------------------------------------------------- Hàm cho liên kết thiết bị
+    // Mã liên kết: 8 ký tự, bỏ các ký tự dễ nhầm (I, O, 0, 1)
+    function isPairingCodeFormat(code) {
+      return code is string && code.matches('^[A-HJ-NP-Z2-9]{8}$');
+    }
+
+    function pairingFields() {
+      return ['childId', 'childName', 'createdBy', 'createdAt', 'usedBy', 'usedAt'];
+    }
+
+    // Mã còn hạn: tính từ giờ MÁY CHỦ lúc tạo (createdAt), không phụ thuộc giờ trên điện thoại
+    function isNotExpired(codeData) {
+      return request.time < codeData.createdAt + duration.value(10, 'm');
+    }
+
+    function deviceFields() {
+      return ['name', 'manufacturer', 'model', 'androidVersion', 'sdkInt',
+              'batteryPercent', 'lastOnlineAt', 'linkedAt', 'pairingCode'];
+    }
+
+    function isValidDeviceName(name) {
+      return name is string && name.size() >= 1 && name.size() <= 40;
+    }
+
+    // Pin: null (không đọc được) hoặc số nguyên 0-100
+    function isValidBattery(value) {
+      return value == null || (value is int && value >= 0 && value <= 100);
+    }
+
+    // Máy trẻ dùng mã [code] để liên kết với hồ sơ [childId]. Kiểm tra trên mã:
+    //  - TRƯỚC khi ghi: đúng hồ sơ, chưa ai dùng, còn hạn
+    //  - SAU khi ghi (cùng batch): mã đã được đánh dấu là do chính máy này dùng
+    function isValidPairing(childId, code) {
+      let before = get(/databases/$(database)/documents/pairingCodes/$(code)).data;
+      let after = getAfter(/databases/$(database)/documents/pairingCodes/$(code)).data;
+      return before.childId == childId
+        && before.usedBy == null
+        && isNotExpired(before)
+        && after.usedBy == request.auth.uid;
+    }
+
+    // ---------------------------------------------------------------- users/{uid}
+    // Hồ sơ phụ huynh: chỉ chính chủ được đọc/ghi (máy trẻ ẩn danh không có hồ sơ)
+    match /users/{uid} {
+      allow read, write: if isSelf(uid) && isParentAccount();
+    }
+
+    // ---------------------------------------------------------------- pairingCodes/{code}
+    // Mã liên kết QR, sống tối đa 10 phút. KHÔNG cho "list" để không ai liệt kê được các mã đang mở.
+    match /pairingCodes/{code} {
+
+      allow get: if isSignedIn() && (
+        resource == null
+        || resource.data.createdBy == request.auth.uid
+        || isNotExpired(resource.data)
+      );
+
+      allow create: if isParentAccount()
+        && isPairingCodeFormat(code)
+        && request.resource.data.keys().hasAll(pairingFields())
+        && request.resource.data.keys().hasOnly(pairingFields())
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.usedBy == null
+        && request.resource.data.usedAt == null
+        && request.resource.data.childName is string
+        && request.resource.data.childName.size() >= 1
+        && request.resource.data.childName.size() <= 30
+        && request.resource.data.childId is string
+        && isParentOf(request.resource.data.childId);
+
+      allow update: if isSignedIn()
+        && resource.data.usedBy == null
+        && isNotExpired(resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedBy', 'usedAt'])
+        && request.resource.data.usedBy == request.auth.uid
+        && request.resource.data.usedAt == request.time
+        && existsAfter(/databases/$(database)/documents/children/$(resource.data.childId)/devices/$(request.auth.uid));
+
+      allow delete: if isSignedIn() && resource.data.createdBy == request.auth.uid;
+    }
+
+    // ---------------------------------------------------------------- children/{childId}
+    match /children/{childId} {
+
+      allow read: if isSignedIn() && request.auth.uid in resource.data.parentIds;
+
+      allow create: if isParentAccount()
+        && request.resource.data.keys().hasAll(childFields())
+        && request.resource.data.keys().hasOnly(childFields())
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.parentIds == [request.auth.uid]
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && isValidChild(request.resource.data);
+
+      allow update: if isSignedIn()
+        && request.auth.uid in resource.data.parentIds
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['name', 'birthDate', 'gender', 'photoUrl', 'photoPath', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time
+        && isValidChild(request.resource.data);
+
+      allow delete: if isSignedIn() && request.auth.uid == resource.data.ownerId;
+
+      // ------------------------------------------------------------ devices/{deviceId}
+      match /devices/{deviceId} {
+
+        allow get: if isSelf(deviceId) || isParentOf(childId);
+        allow list: if isParentOf(childId);
+
+        allow create: if isSelf(deviceId)
+          && request.resource.data.keys().hasAll(deviceFields())
+          && request.resource.data.keys().hasOnly(deviceFields())
+          && isValidDeviceName(request.resource.data.name)
+          && request.resource.data.manufacturer is string
+          && request.resource.data.manufacturer.size() <= 100
+          && request.resource.data.model is string
+          && request.resource.data.model.size() <= 100
+          && request.resource.data.androidVersion is string
+          && request.resource.data.androidVersion.size() <= 20
+          && request.resource.data.sdkInt is int
+          && isValidBattery(request.resource.data.batteryPercent)
+          && request.resource.data.linkedAt == request.time
+          && request.resource.data.lastOnlineAt == request.time
+          && isPairingCodeFormat(request.resource.data.pairingCode)
+          && isValidPairing(childId, request.resource.data.pairingCode);
+
+        allow update: if (
+            isSelf(deviceId)
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['batteryPercent', 'lastOnlineAt'])
+            && isValidBattery(request.resource.data.batteryPercent)
+            && request.resource.data.lastOnlineAt == request.time
+          ) || (
+            isParentOf(childId)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+            && isValidDeviceName(request.resource.data.name)
+          );
+
+        allow delete: if isParentOf(childId);
+      }
+
+      // ------------------------------------------------------------ usage/{date}_{deviceId}
+      match /usage/{usageId} {
+        allow read: if isParentOf(childId) || isDeviceOf(childId);
+
+        allow create, update: if isDeviceOf(childId)
+          && request.resource.data.keys().hasOnly(['date', 'deviceId', 'totalMinutes', 'apps', 'updatedAt'])
+          && request.resource.data.keys().hasAll(['date', 'deviceId', 'totalMinutes', 'apps', 'updatedAt'])
+          && request.resource.data.deviceId == request.auth.uid
+          && isDateString(request.resource.data.date)
+          && usageId == request.resource.data.date + '_' + request.auth.uid
+          && request.resource.data.totalMinutes is int
+          && request.resource.data.totalMinutes >= 0
+          && request.resource.data.totalMinutes <= 1440
+          && request.resource.data.apps is list
+          && request.resource.data.apps.size() <= 60
+          && request.resource.data.updatedAt == request.time;
+
+        allow delete: if isParentOf(childId);
+      }
+
+      // ------------------------------------------------------------ dữ liệu khác của trẻ
+      match /{collection}/{docId} {
+        allow read, write: if collection in ['rules', 'requests',
+                                             'tasks', 'locations', 'alerts', 'reports']
+          && isParentOf(childId);
+      }
+    }
+  }
+}

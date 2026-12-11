@@ -1,0 +1,47 @@
+rules_version = '2';
+
+// =============================================================================
+//  Cloud Storage Security Rules - Ứng dụng "Quản lý trẻ em"
+//
+//  Ảnh của trẻ:      children/{childId}/avatar_<thời gian>.jpg
+//  Ảnh phụ huynh:    users/{uid}/avatar_<thời gian>.jpg   (dùng ở Bước 8)
+//
+//  Quyền với ảnh của trẻ được kiểm tra CHÉO sang Firestore:
+//  chỉ phụ huynh nằm trong children/{childId}.parentIds mới được xem/tải lên/xóa.
+//  (Lần đầu publish, Console sẽ hỏi cấp quyền cho Storage đọc Firestore -> chọn Allow.)
+// =============================================================================
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Tài khoản phụ huynh (máy trẻ đăng nhập ẩn danh từ Bước 4 -> không có ảnh đại diện riêng)
+    function isParentAccount() {
+      return isSignedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function isParentOf(childId) {
+      return isSignedIn()
+        && request.auth.uid in firestore.get(/databases/(default)/documents/children/$(childId)).data.parentIds;
+    }
+
+    // Chỉ nhận file ảnh, tối đa 2 MB (app đã nén ảnh còn khoảng 50-150 KB)
+    function isValidImage() {
+      return request.resource.size < 2 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    match /children/{childId}/{fileName} {
+      allow read: if isParentOf(childId);
+      allow create, update: if isParentOf(childId) && isValidImage();
+      allow delete: if isParentOf(childId);
+    }
+
+    match /users/{uid}/{fileName} {
+      allow read, delete: if isParentAccount() && request.auth.uid == uid;
+      allow create, update: if isParentAccount() && request.auth.uid == uid && isValidImage();
+    }
+  }
+}

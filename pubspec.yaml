@@ -1,0 +1,61 @@
+name: quanlytreem
+description: "Ứng dụng quản lý trẻ em"
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Từ Flutter 3.47, bộ widget Material tách thành package riêng (thay cho package:flutter/material.dart)
+  material_ui: ^1.13.0
+  cupertino_icons: ^1.0.8
+
+  # Quản lý trạng thái (Riverpod 3 + sinh code bằng @riverpod)
+  flutter_riverpod: ^3.5.0
+  riverpod_annotation: ^4.0.8
+  # Điều hướng
+  go_router: ^18.2.0
+  # Model bất biến + JSON (dùng từ Bước 3)
+  freezed_annotation: ^3.1.0
+  json_annotation: ^4.12.0
+  # Lưu cài đặt nhỏ (chế độ đã chọn...)
+  shared_preferences: ^2.5.6
+  # Font Be Vietnam Pro (đủ dấu tiếng Việt), đã đóng gói sẵn trong assets/google_fonts
+  google_fonts: ^9.0.0
+  firebase_core: ^5.2.0
+  firebase_auth: ^7.1.0
+  cloud_firestore: ^7.2.0
+  firebase_storage: ^14.1.0
+  drift: ^2.36.0
+  drift_flutter: ^0.3.1
+  qr_flutter: ^4.1.0
+  mobile_scanner: ^7.5.0
+  image_picker: ^1.2.4
+  fl_chart: ^1.3.2
+  permission_handler: ^13.1.1
+  battery_plus: ^7.1.2
+  device_info_plus: ^13.3.0
+  workmanager: ^0.10.10
+  intl: ^0.20.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  # Sinh code: dart run build_runner build -d
+  build_runner: ^2.17.1
+  riverpod_generator: ^4.0.10
+  freezed: ^4.0.3
+  json_serializable: ^6.15.2
+  drift_dev: ^2.36.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    # google_fonts tìm font ở đây trước, không có mới tải qua mạng -> chạy được khi offline
+    - assets/google_fonts/
