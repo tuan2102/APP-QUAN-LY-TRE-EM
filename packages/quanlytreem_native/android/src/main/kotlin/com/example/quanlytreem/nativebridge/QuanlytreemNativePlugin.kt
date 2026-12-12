@@ -49,6 +49,10 @@ import java.util.concurrent.Executors
  *
  * EventChannel "quanlytreem/guard_events": phát Map sự kiện (cố mở app bị chặn, cài app mới)
  * ngay khi xảy ra, cùng dạng với peekEvents.
+ *
+ * Kênh "quanlytreem/sensors" (Bảo vệ mắt - Nhóm 1, không cần quyền):
+ * - readEnvironment(timeoutMs: Int) ->
+ *   Map{lux: Double?, gravityX: Double?, gravityY: Double?, gravityZ: Double?}
  */
 class QuanlytreemNativePlugin : FlutterPlugin {
 
@@ -56,6 +60,7 @@ class QuanlytreemNativePlugin : FlutterPlugin {
     private var protectionChannel: MethodChannel? = null
     private var guardChannel: MethodChannel? = null
     private var guardEvents: EventChannel? = null
+    private var sensorsChannel: MethodChannel? = null
     private var guardSink: EventChannel.EventSink? = null
     private var context: Context? = null
 
@@ -77,6 +82,17 @@ class QuanlytreemNativePlugin : FlutterPlugin {
         }
         guardChannel = MethodChannel(binding.binaryMessenger, GUARD_CHANNEL).apply {
             setMethodCallHandler { call, result -> onGuardCall(appContext, call, result) }
+        }
+        sensorsChannel = MethodChannel(binding.binaryMessenger, SENSORS_CHANNEL).apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "readEnvironment" -> {
+                        val timeout = (call.argument<Number>("timeoutMs")?.toLong() ?: 600L).coerceIn(100L, 3000L)
+                        EnvironmentSensors.read(appContext, timeout) { result.success(it) }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         }
         guardEvents = EventChannel(binding.binaryMessenger, GUARD_EVENTS_CHANNEL).apply {
             setStreamHandler(
@@ -100,6 +116,8 @@ class QuanlytreemNativePlugin : FlutterPlugin {
         usageChannel?.setMethodCallHandler(null)
         protectionChannel?.setMethodCallHandler(null)
         guardChannel?.setMethodCallHandler(null)
+        sensorsChannel?.setMethodCallHandler(null)
+        sensorsChannel = null
         guardEvents?.setStreamHandler(null)
         guardSink?.let { GuardStore.sinks.remove(it) }
         guardSink = null
@@ -236,5 +254,6 @@ class QuanlytreemNativePlugin : FlutterPlugin {
         const val PROTECTION_CHANNEL = "quanlytreem/protection"
         const val GUARD_CHANNEL = "quanlytreem/guard"
         const val GUARD_EVENTS_CHANNEL = "quanlytreem/guard_events"
+        const val SENSORS_CHANNEL = "quanlytreem/sensors"
     }
 }

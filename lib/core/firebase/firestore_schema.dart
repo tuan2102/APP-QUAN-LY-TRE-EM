@@ -117,6 +117,12 @@ abstract final class UsageFields {
   /// Bước 12: số lần nhắc ngồi xa / nhắc đi ngủ trong ngày (chỉ là con số, không có ảnh).
   static const eyeTooClose = 'eyeTooClose';
   static const eyeSleepy = 'eyeSleepy';
+
+  /// Bảo vệ mắt và tư thế (Nhóm 1): số lần nhắc chớp mắt / ngẩng đầu / ngồi dậy / bật đèn.
+  static const eyeFewBlinks = 'eyeFewBlinks';
+  static const eyeHeadDown = 'eyeHeadDown';
+  static const eyeLyingDown = 'eyeLyingDown';
+  static const eyeTooDark = 'eyeTooDark';
 }
 
 abstract final class InviteFields {

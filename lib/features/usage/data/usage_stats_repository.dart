@@ -70,8 +70,7 @@ class FirestoreUsageStatsRepository implements UsageStatsRepository {
                 count: (item[UsageFields.openCount] as num?)?.toInt() ?? 0,
               ),
       ],
-      eyeTooClose: (data[UsageFields.eyeTooClose] as num?)?.toInt() ?? 0,
-      eyeSleepy: (data[UsageFields.eyeSleepy] as num?)?.toInt() ?? 0,
+      eyeCare: EyeCareCounts.fromFirestore(data),
     );
   }
 }

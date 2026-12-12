@@ -30,6 +30,15 @@ class UsageDays extends Table {
   /// Bước 12: số lần nhắc "mắt mỏi, đi ngủ" trong ngày.
   IntColumn get eyeSleepy => integer().withDefault(const Constant(0))();
 
+  /// Nhóm 1: số lần nhắc ít chớp mắt / cúi đầu lâu / nằm dùng máy / phòng quá tối.
+  IntColumn get eyeFewBlinks => integer().withDefault(const Constant(0))();
+
+  IntColumn get eyeHeadDown => integer().withDefault(const Constant(0))();
+
+  IntColumn get eyeLyingDown => integer().withDefault(const Constant(0))();
+
+  IntColumn get eyeTooDark => integer().withDefault(const Constant(0))();
+
   @override
   Set<Column> get primaryKey => {day};
 }
@@ -80,7 +89,7 @@ class AppDatabase extends _$AppDatabase {
   static QueryExecutor _openDefault() => driftDatabase(name: 'quanlytreem');
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -91,6 +100,12 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(usageDays, usageDays.eyeTooClose);
         await m.addColumn(usageDays, usageDays.eyeSleepy);
         await m.createTable(guardCache);
+      }
+      if (from < 3) {
+        await m.addColumn(usageDays, usageDays.eyeFewBlinks);
+        await m.addColumn(usageDays, usageDays.eyeHeadDown);
+        await m.addColumn(usageDays, usageDays.eyeLyingDown);
+        await m.addColumn(usageDays, usageDays.eyeTooDark);
       }
     },
     beforeOpen: (details) async {

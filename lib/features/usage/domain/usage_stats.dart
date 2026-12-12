@@ -1,4 +1,7 @@
 import 'app_usage.dart';
+import 'eye_care_counts.dart';
+
+export 'eye_care_counts.dart';
 
 /// Một tài liệu `children/{childId}/usage/{yyyy-MM-dd}_{deviceId}` đọc từ Firestore.
 class UsageRecord {
@@ -8,8 +11,7 @@ class UsageRecord {
     required this.totalMinutes,
     required this.apps,
     this.opens = const [],
-    this.eyeTooClose = 0,
-    this.eyeSleepy = 0,
+    this.eyeCare = EyeCareCounts.empty,
   });
 
   /// `yyyy-MM-dd`
@@ -21,9 +23,8 @@ class UsageRecord {
   /// Bước 10: số lần mở app theo giờ.
   final List<HourlyOpen> opens;
 
-  /// Bước 12: số lần nhắc ngồi xa / mắt mỏi.
-  final int eyeTooClose;
-  final int eyeSleepy;
+  /// Bước 12 + Nhóm 1: số lần nhắc bảo vệ mắt và tư thế.
+  final EyeCareCounts eyeCare;
 }
 
 /// Số lần mở một app trong một giờ của một ngày.
@@ -199,8 +200,7 @@ class UsageSummary {
     required this.apps,
     required this.categories,
     required this.activeDays,
-    required this.eyeTooClose,
-    required this.eyeSleepy,
+    required this.eyeCare,
     required this.opensByHour,
   });
 
@@ -228,13 +228,11 @@ class UsageSummary {
     final previousDays = window.previous.days.take(elapsed);
 
     final appTotals = <String, AppMinutes>{};
-    var eyeTooClose = 0;
-    var eyeSleepy = 0;
+    var eyeCare = EyeCareCounts.empty;
     final appNames = <String, String>{};
     final opens = <int, Map<String, int>>{};
     for (final r in records.where((r) => window.current.contains(UsageDay.parse(r.date)))) {
-      eyeTooClose += r.eyeTooClose;
-      eyeSleepy += r.eyeSleepy;
+      eyeCare += r.eyeCare;
       for (final raw in r.apps) {
         final override = categoryOverrides[raw.packageName];
         final a = override == null ? raw : raw.withCategory(override);
@@ -263,8 +261,7 @@ class UsageSummary {
       apps: apps,
       categories: categories,
       activeDays: currentDays.where((d) => (byDate[UsageDay.keyOf(d)] ?? 0) > 0).length,
-      eyeTooClose: eyeTooClose,
-      eyeSleepy: eyeSleepy,
+      eyeCare: eyeCare,
       opensByHour: {
         for (final entry in opens.entries)
           entry.key: (entry.value.entries
@@ -293,9 +290,8 @@ class UsageSummary {
   /// Số ngày có dùng máy trong kỳ.
   final int activeDays;
 
-  /// Bước 12: số lần nhắc ngồi xa / mắt mỏi trong kỳ.
-  final int eyeTooClose;
-  final int eyeSleepy;
+  /// Bước 12 + Nhóm 1: số lần nhắc bảo vệ mắt và tư thế trong kỳ.
+  final EyeCareCounts eyeCare;
 
   /// Bước 10: lịch sử mở app theo giờ (0-23) trong kỳ, nhiều lần nhất trước.
   final Map<int, List<({String packageName, String appName, int count})>> opensByHour;

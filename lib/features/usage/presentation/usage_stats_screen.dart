@@ -248,7 +248,7 @@ class _SummaryContent extends StatelessWidget {
             child: HourlyOpensChart(opensByHour: summary.opensByHour),
           ),
         ],
-        if (showEyeCare || summary.eyeTooClose > 0 || summary.eyeSleepy > 0) ...[
+        if (showEyeCare || !summary.eyeCare.isEmpty) ...[
           const SizedBox(height: 16),
           _Section(title: 'Bảo vệ mắt', child: EyeCareSummary(summary: summary)),
         ],

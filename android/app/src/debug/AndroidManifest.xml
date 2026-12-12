@@ -4,6 +4,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
-    <!-- Chỉ bản debug: cho phép gọi Firebase giả lập trên máy tính qua http://10.0.2.2 -->
+    <!-- Chỉ bản debug: cho phép gọi Firebase giả lập trên máy tính qua http
+         (máy ảo: 10.0.2.2; điện thoại thật: 127.0.0.1 qua adb reverse hoặc IP Wi-Fi) -->
     <application android:usesCleartextTraffic="true" />
 </manifest>

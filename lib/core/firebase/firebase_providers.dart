@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_storage/firebase_storage.dart';
@@ -11,8 +12,28 @@ part 'firebase_providers.g.dart';
 /// Khớp với `chay_firebase_gia_lap.bat`.
 const _emulatorProjectId = 'demo-quanlytreem';
 
-/// Máy ảo Android gọi về máy tính qua địa chỉ 10.0.2.2.
-const _emulatorHost = '10.0.2.2';
+/// Địa chỉ máy tính đang chạy Firebase giả lập, tự đặt khi chạy:
+/// `flutter run --dart-define=FIREBASE_EMULATOR_HOST=192.168.1.5` (điện thoại thật dùng Wi-Fi).
+const _hostOverride = String.fromEnvironment('FIREBASE_EMULATOR_HOST');
+
+String? _cachedHost;
+
+/// Chọn địa chỉ gọi về máy tính:
+/// - Có [_hostOverride] -> dùng địa chỉ đó.
+/// - Máy ảo Android -> 10.0.2.2 (địa chỉ đặc biệt trỏ về máy tính).
+/// - Điện thoại thật cắm cáp USB -> 127.0.0.1, cần chạy `ket_noi_dien_thoai.bat`
+///   (lệnh `adb reverse`) để nối cổng của điện thoại về máy tính.
+Future<String> _emulatorHost() async {
+  if (_hostOverride.isNotEmpty) return _hostOverride;
+  if (_cachedHost != null) return _cachedHost!;
+  var physical = false;
+  try {
+    physical = (await DeviceInfoPlugin().androidInfo).isPhysicalDevice;
+  } catch (e) {
+    debugPrint('Không đọc được loại thiết bị, coi như máy ảo: $e');
+  }
+  return _cachedHost = physical ? '127.0.0.1' : '10.0.2.2';
+}
 
 /// Khởi tạo Firebase an toàn lúc mở app.
 /// - Có `google-services.json` -> dùng Firebase thật.
@@ -46,11 +67,19 @@ Future<bool> initFirebaseSafely() async {
     final useEmulator = Firebase.app().options.projectId == _emulatorProjectId;
 
     if (useEmulator) {
-      await _ignoreAlreadyStarted(() => FirebaseAuth.instance.useAuthEmulator(_emulatorHost, 9099));
+      final host = await _emulatorHost();
+      debugPrint('Firebase giả lập tại $host');
+      // automaticHostMapping: false -> FlutterFire mặc định đổi 127.0.0.1 thành 10.0.2.2 trên mọi máy
+      // Android (tưởng là máy ảo), làm điện thoại thật không kết nối được. Địa chỉ đã chọn đúng ở trên.
+      await _ignoreAlreadyStarted(
+        () => FirebaseAuth.instance.useAuthEmulator(host, 9099, automaticHostMapping: false),
+      );
       // Dữ liệu giả lập có thể bị xóa khi tắt máy chủ giả lập -> không lưu cache trên máy
       FirebaseFirestore.instance.settings = const Settings(persistenceEnabled: false);
-      FirebaseFirestore.instance.useFirestoreEmulator(_emulatorHost, 8080);
-      await _ignoreAlreadyStarted(() => FirebaseStorage.instance.useStorageEmulator(_emulatorHost, 9199));
+      FirebaseFirestore.instance.useFirestoreEmulator(host, 8080, automaticHostMapping: false);
+      await _ignoreAlreadyStarted(
+        () => FirebaseStorage.instance.useStorageEmulator(host, 9199, automaticHostMapping: false),
+      );
     } else {
       FirebaseFirestore.instance.settings = const Settings(persistenceEnabled: true);
     }

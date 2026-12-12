@@ -25,6 +25,9 @@ abstract final class PrefKeys {
   /// Bước 12: tỉ lệ bề rộng khuôn mặt / bề rộng ảnh khi trẻ cầm máy cách 30 cm.
   static const faceCalibrationRatio = 'face_calibration_ratio';
 
+  /// Bước 12: tỉ lệ khoảng cách 2 mắt / cạnh ngắn của ảnh ở mốc 30 cm (chính xác hơn bề rộng mặt).
+  static const faceCalibrationEyeRatio = 'face_calibration_eye_ratio';
+
   /// Bước 12: trẻ đã đọc giải thích camera dùng để làm gì.
   static const faceConsentSeen = 'face_consent_seen';
 
@@ -38,6 +41,7 @@ abstract final class PrefKeys {
     notifiedRequestResults,
     parentNotifiedIds,
     faceCalibrationRatio,
+    faceCalibrationEyeRatio,
     faceConsentSeen,
   };
 }

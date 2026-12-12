@@ -2,6 +2,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../shared/formatters/date_text.dart';
+import '../../../eye_care/domain/eye_guard_logic.dart' show EyeReminderKind;
 import '../../domain/usage_stats.dart';
 
 typedef HourlyOpens = Map<int, List<({String packageName, String appName, int count})>>;
@@ -143,55 +144,75 @@ class HourlyOpensChart extends StatelessWidget {
   }
 }
 
-/// Bước 12: số lần nhắc bảo vệ mắt (chỉ là con số, không có ảnh).
+/// Bước 12 + Nhóm 1: số lần nhắc bảo vệ mắt và tư thế (chỉ là con số, không có ảnh).
 class EyeCareSummary extends StatelessWidget {
   const EyeCareSummary({super.key, required this.summary});
 
   final UsageSummary summary;
 
+  static const _items = [
+    (EyeReminderKind.tooClose, Icons.social_distance_rounded, 'Ngồi quá gần màn hình'),
+    (EyeReminderKind.sleepy, Icons.bedtime_rounded, 'Buồn ngủ (sau 21h)'),
+    (EyeReminderKind.fewBlinks, Icons.remove_red_eye_rounded, 'Ít chớp mắt'),
+    (EyeReminderKind.headDown, Icons.accessibility_new_rounded, 'Cúi đầu quá lâu'),
+    (EyeReminderKind.lyingDown, Icons.airline_seat_flat_rounded, 'Nằm dùng máy'),
+    (EyeReminderKind.tooDark, Icons.light_mode_rounded, 'Phòng quá tối'),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final counts = summary.eyeCare;
 
-    Widget tile(IconData icon, String label, int count) => Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, color: scheme.primary),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('$count lần', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-                  Text(label, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
-                ],
-              ),
+    Widget tile(IconData icon, String label, int count) => Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: count > 0 ? scheme.primary : scheme.onSurfaceVariant),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('$count lần', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                Text(label, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            tile(Icons.social_distance_rounded, 'Nhắc ngồi xa màn hình', summary.eyeTooClose),
-            const SizedBox(width: 8),
-            tile(Icons.bedtime_rounded, 'Nhắc đi ngủ (sau 21h)', summary.eyeSleepy),
-          ],
+        Text(
+          'Số lần app đã nhắc con',
+          style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
         ),
         const SizedBox(height: 8),
+        for (var i = 0; i < _items.length; i += 2) ...[
+          if (i > 0) const SizedBox(height: 8),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (index, item) in _items.skip(i).take(2).indexed) ...[
+                  if (index > 0) const SizedBox(width: 8),
+                  Expanded(child: tile(item.$2, item.$3, counts[item.$1])),
+                ],
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 8),
         Text(
-          'Camera xử lý ngay trên máy của con; không ảnh nào được lưu hay gửi đi, chỉ gửi số lần nhắc.',
+          'Camera và cảm biến xử lý ngay trên máy của con; không ảnh nào được lưu hay gửi đi, chỉ gửi số lần nhắc.',
           style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
         ),
       ],

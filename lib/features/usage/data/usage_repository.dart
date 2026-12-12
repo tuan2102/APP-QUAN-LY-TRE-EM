@@ -11,7 +11,9 @@ import '../../../core/firebase/firebase_providers.dart';
 import '../../../core/firebase/firestore_schema.dart';
 import '../../devices/domain/pairing_code.dart';
 import '../../guard/data/guard_native_source.dart';
+import '../../eye_care/domain/eye_guard_logic.dart' show EyeReminderKind;
 import '../domain/app_usage.dart';
+import '../domain/eye_care_counts.dart';
 import 'usage_native_source.dart';
 
 part 'usage_repository.g.dart';
@@ -32,8 +34,8 @@ abstract interface class UsageRepository {
   /// Xóa dữ liệu sử dụng lưu trên máy (khi bố mẹ gỡ liên kết).
   Future<void> clearLocalData();
 
-  /// Bước 12: đếm 1 lần nhắc bảo vệ mắt hôm nay ([tooClose] = ngồi quá gần, ngược lại = mắt mỏi).
-  Future<void> recordEyeWarning({required bool tooClose});
+  /// Bước 12 + Nhóm 1: đếm 1 lần nhắc bảo vệ mắt / tư thế hôm nay (chỉ là con số).
+  Future<void> recordEyeWarning(EyeReminderKind kind);
 }
 
 class DriftUsageRepository implements UsageRepository {
@@ -141,8 +143,13 @@ class DriftUsageRepository implements UsageRepository {
           checkedAt: now,
           syncedAt: Value(existing?.syncedAt),
           opensJson: Value(moreOpens || existing == null ? _encodeOpens(opens) : existing.opensJson),
+          // Giữ nguyên số lần nhắc bảo vệ mắt đã đếm
           eyeTooClose: Value(existing?.eyeTooClose ?? 0),
           eyeSleepy: Value(existing?.eyeSleepy ?? 0),
+          eyeFewBlinks: Value(existing?.eyeFewBlinks ?? 0),
+          eyeHeadDown: Value(existing?.eyeHeadDown ?? 0),
+          eyeLyingDown: Value(existing?.eyeLyingDown ?? 0),
+          eyeTooDark: Value(existing?.eyeTooDark ?? 0),
         ),
       );
       await (_db.delete(_db.usageApps)..where((t) => t.day.equals(date))).go();
@@ -257,18 +264,38 @@ class DriftUsageRepository implements UsageRepository {
             },
       ],
       UsageFields.opens: opens,
-      UsageFields.eyeTooClose: day.eyeTooClose,
-      UsageFields.eyeSleepy: day.eyeSleepy,
+      ...eyeCountsOf(day).toFirestore(),
       UsageFields.updatedAt: FieldValue.serverTimestamp(),
     };
   }
 
+  /// Số lần nhắc bảo vệ mắt lưu trong một ngày.
+  static EyeCareCounts eyeCountsOf(UsageDayRow day) => EyeCareCounts({
+    EyeReminderKind.tooClose: day.eyeTooClose,
+    EyeReminderKind.sleepy: day.eyeSleepy,
+    EyeReminderKind.fewBlinks: day.eyeFewBlinks,
+    EyeReminderKind.headDown: day.eyeHeadDown,
+    EyeReminderKind.lyingDown: day.eyeLyingDown,
+    EyeReminderKind.tooDark: day.eyeTooDark,
+  });
+
+  static UsageDaysCompanion _eyeColumns(EyeCareCounts counts) => UsageDaysCompanion(
+    eyeTooClose: Value(counts[EyeReminderKind.tooClose]),
+    eyeSleepy: Value(counts[EyeReminderKind.sleepy]),
+    eyeFewBlinks: Value(counts[EyeReminderKind.fewBlinks]),
+    eyeHeadDown: Value(counts[EyeReminderKind.headDown]),
+    eyeLyingDown: Value(counts[EyeReminderKind.lyingDown]),
+    eyeTooDark: Value(counts[EyeReminderKind.tooDark]),
+  );
+
   @override
-  Future<void> recordEyeWarning({required bool tooClose}) async {
+  Future<void> recordEyeWarning(EyeReminderKind kind) async {
     final now = _clock();
     final date = UsageDay.keyOf(now);
     await _db.transaction(() async {
       final existing = await _dayRow(date);
+      final counts = (existing == null ? EyeCareCounts.empty : eyeCountsOf(existing)).increment(kind);
+      final eye = _eyeColumns(counts);
       if (existing == null) {
         await _db.into(_db.usageDays).insert(
           UsageDaysCompanion.insert(
@@ -276,18 +303,18 @@ class DriftUsageRepository implements UsageRepository {
             totalMs: 0,
             updatedAt: now,
             checkedAt: DateTime.fromMillisecondsSinceEpoch(0),
-            eyeTooClose: Value(tooClose ? 1 : 0),
-            eyeSleepy: Value(tooClose ? 0 : 1),
+            eyeTooClose: eye.eyeTooClose,
+            eyeSleepy: eye.eyeSleepy,
+            eyeFewBlinks: eye.eyeFewBlinks,
+            eyeHeadDown: eye.eyeHeadDown,
+            eyeLyingDown: eye.eyeLyingDown,
+            eyeTooDark: eye.eyeTooDark,
           ),
         );
         return;
       }
       await (_db.update(_db.usageDays)..where((t) => t.day.equals(date))).write(
-        UsageDaysCompanion(
-          updatedAt: Value(now),
-          eyeTooClose: Value(existing.eyeTooClose + (tooClose ? 1 : 0)),
-          eyeSleepy: Value(existing.eyeSleepy + (tooClose ? 0 : 1)),
-        ),
+        eye.copyWith(updatedAt: Value(now)),
       );
     });
   }

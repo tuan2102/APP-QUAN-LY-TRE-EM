@@ -37,4 +37,11 @@ abstract final class NativeChannels {
   /// EventChannel: mỗi sự kiện (cố mở app bị chặn `blocked_app`, cài app mới `new_app`,
   /// gỡ app `app_removed`) là một Map cùng dạng với `peekEvents`.
   static const guardEvents = 'quanlytreem/guard_events';
+
+  /// Cảm biến cho Bảo vệ mắt (Nhóm 1), không cần quyền, đọc xong tắt ngay.
+  /// - `readEnvironment({timeoutMs: int})` ->
+  ///   `Map{lux: double?, gravityX: double?, gravityY: double?, gravityZ: double?}`
+  ///   (lux = ánh sáng môi trường; gravity = trọng lực m/s² theo trục của máy:
+  ///   x sang phải, y lên trên màn hình, z hướng ra khỏi màn hình)
+  static const sensors = 'quanlytreem/sensors';
 }
